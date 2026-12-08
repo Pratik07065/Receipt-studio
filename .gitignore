@@ -14,4 +14,6 @@ data/
 logs/
 docs/
 project.md
-
+.vscode/
+requirements-dev.txt
+requirements-lock.txt
