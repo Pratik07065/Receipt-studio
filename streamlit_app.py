@@ -9,7 +9,7 @@ import streamlit as st
 from PIL import Image, ImageOps
 
 from frontend import api
-from frontend.display import money, render_receipt
+from frontend.display import money, render_dispatch_run, render_receipt
 
 st.set_page_config(
     page_title="Receipt studio | Extract & review",
@@ -23,6 +23,9 @@ for name, default in {
     "history_records": None,
     "history_offset": 0,
     "history_error": None,
+    "active_dispatch_run": None,
+    "dispatch_runs": None,
+    "dispatch_error": None,
 }.items():
     if name not in st.session_state:
         st.session_state[name] = default
@@ -31,7 +34,9 @@ st.title(":material/receipt_long: Receipt studio")
 st.markdown("Turn a receipt into organized, searchable information.")
 st.caption("Upload a photo or PDF, review the extracted details, and keep your receipt history.")
 
-upload_tab, history_tab = st.tabs(["Upload receipt", "Receipt history"])
+upload_tab, history_tab, dispatch_tab = st.tabs(
+    ["Upload receipt", "Receipt history", "Expense dispatcher"]
+)
 
 with upload_tab:
     upload_col, result_col = st.columns([1, 1.4], gap="large")
@@ -194,3 +199,142 @@ with history_tab:
             st.session_state.history_offset += 100
             st.session_state.history_records = None
             st.rerun()
+
+with dispatch_tab:
+    st.subheader("Multi-Agent Expense Dispatcher")
+    st.caption(
+        "Categorize saved receipts, draft a formal expense summary, validate an Excel recipient "
+        "list, approve before sending, and track delivery logs."
+    )
+    available_records = st.session_state.history_records or []
+    with st.container(border=True):
+        if available_records:
+            use_all = st.checkbox(
+                f"Include all {len(available_records)} loaded receipts",
+                value=True,
+                key="dispatch_all_receipts",
+            )
+            if use_all:
+                selected_ids = [rec["id"] for rec in available_records]
+            else:
+                id_map = {
+                    rec["id"]: f"#{rec['id']} · {rec['merchant_name'] or rec['filename']} · {money(rec['total_amount'], rec['extracted_json'].get('currency'))}"
+                    for rec in available_records
+                }
+                selected_ids = st.multiselect(
+                    "Choose receipts to include",
+                    options=list(id_map),
+                    default=list(id_map)[:1],
+                    format_func=lambda val: id_map[val],
+                    key="dispatch_selected_ids",
+                )
+        else:
+            selected_ids = []
+            st.info("No saved receipts loaded yet. Upload a receipt first.")
+
+        excel_file = st.file_uploader(
+            "Upload recipients spreadsheet (.xlsx)",
+            type=["xlsx"],
+            key="recipients_excel",
+        )
+        dry_run = st.checkbox(
+            "Dry run (simulate email dispatch without sending via SMTP)",
+            value=True,
+            key="dispatch_dry_run",
+        )
+        if st.button(
+            "Analyze & prepare dispatch",
+            type="primary",
+            icon=":material/send_and_archive:",
+            disabled=not selected_ids or excel_file is None,
+            key="start_dispatch",
+        ):
+            assert excel_file is not None
+            with st.status("Running LangGraph agents (Analyze → Report → Recipients)…", expanded=True) as d_status:
+                try:
+                    run_data = api.start_dispatch(
+                        excel_file.name,
+                        excel_file.getvalue(),
+                        selected_ids,
+                        dry_run,
+                    )
+                    st.session_state.active_dispatch_run = run_data
+                    st.session_state.dispatch_runs = None
+                    st.session_state.dispatch_error = None
+                    d_status.update(label="Ready for human approval", state="complete", expanded=False)
+                except api.APIError as exc:
+                    d_status.update(label="Dispatch preparation failed", state="error")
+                    st.session_state.dispatch_error = str(exc)
+
+    if st.session_state.dispatch_error:
+        st.error(st.session_state.dispatch_error)
+
+    active_run = st.session_state.active_dispatch_run
+    if active_run is not None:
+        with st.container(border=True):
+            render_dispatch_run(active_run, "active_dispatch")
+            if active_run["status"] == "pending_approval":
+                st.divider()
+                st.markdown("**Human Approval Gate · Ready to send?**")
+                reviewer_note = st.text_input(
+                    "Optional reviewer note",
+                    key=f"reviewer_note_{active_run['id']}",
+                )
+                yes_col, no_col = st.columns(2)
+                with yes_col:
+                    if st.button(
+                        "Approve & Send",
+                        type="primary",
+                        icon=":material/check_circle:",
+                        width="stretch",
+                        key=f"approve_dispatch_{active_run['id']}",
+                    ):
+                        try:
+                            st.session_state.active_dispatch_run = api.decide_dispatch(
+                                active_run["id"], True, reviewer_note
+                            )
+                            st.session_state.dispatch_runs = None
+                            st.rerun()
+                        except api.APIError as exc:
+                            st.error(str(exc))
+                with no_col:
+                    if st.button(
+                        "No · Send to Review",
+                        icon=":material/rate_review:",
+                        width="stretch",
+                        key=f"reject_dispatch_{active_run['id']}",
+                    ):
+                        try:
+                            st.session_state.active_dispatch_run = api.decide_dispatch(
+                                active_run["id"], False, reviewer_note
+                            )
+                            st.session_state.dispatch_runs = None
+                            st.rerun()
+                        except api.APIError as exc:
+                            st.error(str(exc))
+
+    st.divider()
+    st.subheader("Dispatch Execution History")
+    if st.button("Load / Refresh dispatch logs", icon=":material/refresh:", key="refresh_dispatch_runs"):
+        try:
+            st.session_state.dispatch_runs = api.get_dispatch_runs()
+        except api.APIError as exc:
+            st.error(str(exc))
+    if st.session_state.dispatch_runs:
+        st.dataframe(
+            [
+                {
+                    "Run #": run["id"],
+                    "Status": run["status"],
+                    "Mode": "Dry run" if run["dry_run"] else "Live SMTP",
+                    "Sent": run["log_counts"]["sent"],
+                    "Failed": run["log_counts"]["failed"],
+                    "Pending": run["log_counts"]["pending"],
+                    "Updated (UTC)": run["updated_at"],
+                }
+                for run in st.session_state.dispatch_runs
+            ],
+            hide_index=True,
+            width="stretch",
+            key="dispatch_history_table",
+        )

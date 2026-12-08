@@ -9,6 +9,8 @@ from fastapi.responses import JSONResponse
 
 from backend.config import Settings
 from backend.database import Database
+from backend.dispatcher.graph import DispatcherService
+from backend.dispatcher.routes import create_dispatcher_router
 from backend.errors import AppError
 from backend.extraction import GeminiExtractor
 from backend.files import prepare_file
@@ -17,10 +19,17 @@ from backend.schemas import ReceiptRecord, check_consistency
 logger = logging.getLogger(__name__)
 
 
-def create_app(settings: Settings | None = None, extractor=None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    extractor=None,
+    dispatcher: DispatcherService | None = None,
+) -> FastAPI:
     settings = settings or Settings.from_env()
     database = Database(settings.database_path)
     engine = extractor if extractor is not None else GeminiExtractor(settings)
+    dispatch_service = (
+        dispatcher if dispatcher is not None else DispatcherService(settings, database)
+    )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -95,6 +104,8 @@ def create_app(settings: Settings | None = None, extractor=None) -> FastAPI:
     @app.get("/receipts", response_model=list[ReceiptRecord])
     def receipts(limit: int = Query(100, ge=1, le=100), offset: int = Query(0, ge=0)):
         return database.list_receipts(limit, offset)
+
+    app.include_router(create_dispatcher_router(database, dispatch_service))
 
     return app
 

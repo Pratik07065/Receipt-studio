@@ -16,11 +16,12 @@ class APIError(Exception):
 
 
 def request(method: str, path: str, **kwargs):
+    read_timeout = READ_TIMEOUT if path in {"/upload", "/dispatch/start"} else 20
     try:
         response = requests.request(
             method,
             f"{BACKEND_URL}{path}",
-            timeout=(5, READ_TIMEOUT if path == "/upload" else 10),
+            timeout=(5, read_timeout),
             **kwargs,
         )
     except requests.Timeout:
@@ -51,3 +52,33 @@ def upload_receipt(filename: str, data: bytes, mime_type: str):
 
 def get_receipts(offset: int = 0):
     return request("GET", "/receipts", params={"limit": 100, "offset": offset})
+
+
+def start_dispatch(filename: str, data: bytes, receipt_ids: list[int], dry_run: bool):
+    return request(
+        "POST",
+        "/dispatch/start",
+        files={
+            "file": (
+                filename,
+                data,
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            )
+        },
+        data={
+            "receipt_ids": ",".join(str(item) for item in receipt_ids),
+            "dry_run": "true" if dry_run else "false",
+        },
+    )
+
+
+def decide_dispatch(run_id: int, approved: bool, note: str | None = None):
+    return request(
+        "POST",
+        f"/dispatch/{run_id}/decision",
+        json={"approved": approved, "note": note or None},
+    )
+
+
+def get_dispatch_runs(offset: int = 0):
+    return request("GET", "/dispatch/runs", params={"limit": 50, "offset": offset})

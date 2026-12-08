@@ -213,7 +213,16 @@ This makes up to five actual extraction requests and saves successful records in
 - One receipt per file, at most 5 PDF pages and 10 MB by default; images are limited to 25 megapixels. Original files are not retained permanently.
 - Repeat inference is prevented for the last successful upload in a browser session. Independent API calls/new sessions can create duplicates; there is no global idempotency system.
 - Local single-user demo: no authentication, production hosting, background queue, or editable records. Keep both services bound to localhost.
-- Bonus agent/email workflow is intentionally outside this implementation's scope.
+
+## Part 2 — Multi-Agent Expense Dispatcher (LangGraph)
+
+The application also includes a sequential LangGraph workflow (`backend/dispatcher/`) with human-in-the-loop approval and SQLite checkpointing (`data/checkpoints.db`):
+
+1. **Agent 1 (`Expense Analyzer`)**: Loads selected receipts from SQLite, categorizes them with Gemini (`langchain-google-genai`), and aggregates category/currency totals using Python `Decimal`.
+2. **Agent 2 (`Report Generator`)**: Drafts a formal corporate expense summary in Markdown and HTML-escaped tables.
+3. **Agent 3 (`Recipient Manager`)**: Parses and validates `.xlsx` recipient rows using `openpyxl`.
+4. **Human Approval Gate (`interrupt()`)**: Pauses execution for review in the Streamlit **Expense dispatcher** tab (**Approve & Send** vs. **Send to Review**).
+5. **Agent 4 (`Email Dispatcher`) & Execution Log**: Dispatches via Gmail/SMTP (or safe **Dry run** mode by default via `DISPATCH_DRY_RUN=true`) and records per-recipient `Sent` / `Failed` / `Pending` outcomes in SQLite (`POST /dispatch/start`, `POST /dispatch/{run_id}/decision`, `GET /dispatch/runs`).
 
 For the interview, start with [the walkthrough](docs/walkthrough.md).
 

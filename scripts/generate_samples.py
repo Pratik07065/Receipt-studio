@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 
+from openpyxl import Workbook
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -130,7 +131,16 @@ def main():
         else:
             draw_page(sample, sample["line_items"]).save(output / sample["filename"])
     (output / "expected.json").write_text(json.dumps(SAMPLES, indent=2), encoding="utf-8")
-    print("Created five synthetic receipts and expected.json in samples/.")
+    wb = Workbook()
+    ws = wb.active
+    assert ws is not None
+    ws.title = "Recipients"
+    ws.append(["Name", "Email", "Department"])
+    ws.append(["Finance Lead", "finance@example.com", "Finance"])
+    ws.append(["Operations Manager", "ops@example.com", "Operations"])
+    ws.append(["Bad Entry", "not-an-email", "Audit"])
+    wb.save(output / "recipients.xlsx")
+    print("Created five synthetic receipts, expected.json, and recipients.xlsx in samples/.")
 
 
 if __name__ == "__main__":
