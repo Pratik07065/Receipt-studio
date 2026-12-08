@@ -1,0 +1,105 @@
+[
+  {
+    "filename": "01-cafe.png",
+    "merchant_name": "Corner Cafe",
+    "date": "2026-12-08",
+    "line_items": [
+      {
+        "name": "Coffee",
+        "price": "120.00"
+      },
+      {
+        "name": "Sandwich",
+        "price": "180.00"
+      }
+    ],
+    "tax": "15.00",
+    "tip": null,
+    "total_amount": "315.00",
+    "currency": "INR"
+  },
+  {
+    "filename": "02-market.jpg",
+    "merchant_name": "Green Market",
+    "date": "2026-12-07",
+    "line_items": [
+      {
+        "name": "Apples",
+        "price": "80.00"
+      },
+      {
+        "name": "Bread",
+        "price": "45.00"
+      }
+    ],
+    "tax": null,
+    "tip": null,
+    "total_amount": "125.00",
+    "currency": "INR"
+  },
+  {
+    "filename": "03-diner.jpeg",
+    "merchant_name": "Harbor Diner",
+    "date": "2026-12-06",
+    "line_items": [
+      {
+        "name": "Pasta",
+        "price": "12.00"
+      },
+      {
+        "name": "Juice",
+        "price": "3.00"
+      }
+    ],
+    "tax": "1.50",
+    "tip": "2.00",
+    "total_amount": "18.50",
+    "currency": "USD"
+  },
+  {
+    "filename": "04-bookshop.pdf",
+    "merchant_name": "Chapter Books",
+    "date": "2026-12-05",
+    "line_items": [
+      {
+        "name": "Notebook",
+        "price": "100.00"
+      },
+      {
+        "name": "Discount",
+        "price": "-10.00"
+      }
+    ],
+    "tax": "4.50",
+    "tip": null,
+    "total_amount": "94.50",
+    "currency": "INR"
+  },
+  {
+    "filename": "05-multipage.pdf",
+    "merchant_name": "City Stationery",
+    "date": "2026-12-04",
+    "line_items": [
+      {
+        "name": "Paper",
+        "price": "200.00"
+      },
+      {
+        "name": "Pens",
+        "price": "50.00"
+      },
+      {
+        "name": "Folders",
+        "price": "60.00"
+      },
+      {
+        "name": "Stapler",
+        "price": "90.00"
+      }
+    ],
+    "tax": "20.00",
+    "tip": null,
+    "total_amount": "420.00",
+    "currency": "INR"
+  }
+]
